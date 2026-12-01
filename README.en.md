@@ -12,7 +12,7 @@ English | [**简体中文**](README.md)
 <img alt="Extra model calls" src="https://img.shields.io/badge/extra%20model%20calls-0-f0a441?style=flat-square">
 <img alt="npm" src="https://img.shields.io/badge/npm-dsh--next--reply-cb3837?style=flat-square">
 
-`v0.8.0` · DSH `0.2.2-rc.x` · Desktop / Web
+`v0.9.0` · DSH `>=0.2.2-rc.2` · Desktop / Web
 
 **Three vertical next steps under every answer. Click the text to fill the composer; click a button to send it.**
 
@@ -293,7 +293,7 @@ So the preference is a plain JSON file and the settings surface is a `settings.s
 
 ### A few engineering disciplines
 
-- **77 component checks plus two probes**: the component suite, a preference-route probe (scratch files, never the real preference), and a real-log replay.
+- **80 component checks plus three probes**: the component suite, a preference-route probe (scratch files, never the real preference), a host-version-requirement test (run through DSH's own gate), and a real-log replay.
 - **The test stand-in actually remembers state**: the first one's `useState` setter was a no-op, so the "freeze after send" test could never reach its branch — a green light for nothing. It now stores values in hook slots and resets between scenarios.
 - **The previews are rendered from source**: `scripts/render-preview.mjs` reads the font size, both gaps, corner radius and icon box out of `lib/client.js` and refuses to render when any of them disagrees. Hand-drawn pictures drift — the previous preview still showed a pill row that no longer exists.
 - **Every entry claim is checked against code**: `scripts/awesome-entry.mjs` validates the description line by line ("up to three" against `MAX_CHIPS`, "zero calls" against both halves, "inserts at the caret" against `captureInsertion`).
@@ -311,9 +311,10 @@ So the preference is a plain JSON file and the settings surface is a `settings.s
 | Item | Value |
 | --- | --- |
 | Verified against | DSH `0.2.2-rc.5` |
+| Host version requirement | `engines.dsh` declares `>=0.2.2-rc.2`; below it DSH **refuses to load** the plugin and says to upgrade, so it never "installs but is missing a piece" |
 | Slots used | `conversation.chat.turnTail`, `conversation.chat.markdown.fence`, `settings.section` |
 | Standard props used | `useChat` / `useSession` / `useInput` / `inputActions`; without `useInput` it degrades to 0.6 behaviour |
-| If a slot is missing | That cell does not render; everything else keeps working |
+| If a slot is missing | A missing `settings.section` only costs the settings page. **`markdown.fence` is different**: it hides the ```` ```suggest ```` block, so without it the buttons appear AND the raw block leaks into the transcript. That is why every build before the slot existed, i.e. before `0.2.2-rc.2`, is excluded by the version requirement |
 | Dependencies / peers / private | `0` / `0` / `false` |
 
 ## ⚠️ Known limitations
@@ -327,13 +328,14 @@ So the preference is a plain JSON file and the settings surface is a `settings.s
 ## 🛠️ Development
 
 ```powershell
-npm test                    # 77 component checks + the config probe
+npm test                    # 80 component checks + the config probe + the compatibility test
 node test/smoke.mjs         # component checks only
 node test/probe-config.mjs  # config route only (scratch file, never the real preference)
+node test/compat.mjs         # host version requirement only (uses the real gate when a DSH install is found, and prints SKIP when not)
 ```
 
 <details>
-<summary><b>What the 77 checks cover</b></summary>
+<summary><b>What the 80 component checks cover</b></summary>
 
 | Group | Coverage |
 | --- | --- |
@@ -344,13 +346,22 @@ node test/probe-config.mjs  # config route only (scratch file, never the real pr
 | Legacy migration | `{directSend:false}` stored under the old name folds into `draft` |
 | Registration | exports `inject=['slots']`; `turnTail` at order 60; `settings.section` at order 55 with its Chinese label; the `suggest` hoc layer exists and returns `null` |
 | Layout | the list is `flexDirection: column`; one row element per suggestion; the label is `whiteSpace: normal` and has neither an ellipsis nor the old 260 px cap |
-| Parsing | three options; marker split across blocks; no marker returns `null`; turn scoping; truncation past three; duplicates and blanks dropped; `{turn:{turn}}` shape; JSON-array salvage; quote and bullet peeling; whitespace collapse; case-insensitive de-duplication; a long sentence survives; 160-character cap |
+| Parsing | three options; marker split across blocks; no marker returns `null`; turn scoping; truncation past three; duplicates and blanks dropped; **two options that differ only in punctuation or spacing are merged**; **five pairs that differ by one meaningful character are all kept** (plan A/B, figure 3/5, CSV/XLSX, do not/do both, English/Chinese); reordered clauses kept; `{turn:{turn}}` shape; JSON-array salvage; quote and bullet peeling; whitespace collapse; case-insensitive de-duplication; a long sentence survives; 160-character cap |
 | Real payload shape | a marker inside `data.blocks`; a fence split across two text blocks; **a fence in a reasoning block renders nothing**; **reasoning does not cut a real fence**; a tool-call block is ignored; reasoning-only renders nothing; a pure tool step renders nothing; the old `content[]` shape does not regress |
 | Send mode | `setDraft` + `submit`; guarded insert preferred when available; **a non-empty draft greys it out and it does nothing**; attachments count as a draft |
 | Fill mode | inserts without submitting; stays enabled with a draft; a rejected insert **never degrades to `setDraft`**; falls back to `setDraft` on older builds |
 | Smart mode | three controls per row; text only fills; the plane sends; the bubble only fills; with a draft the plane is disabled while text and bubble still work; the two icons have distinct accessible labels and distinct glyphs; it is the first, recommended settings option |
 | Guards | one fire per action and sentence in 900 ms; text and bubble share the cooldown while send does not; a non-`plain` `phase` disables everything; a running session disables everything; **a send freezes the row and leaves no button**; a fill does not freeze |
 | Robustness | a missing `inputActions` greys out without throwing; a malformed snapshot returns `null`; hover feedback covers all three controls; the settings page carries the diagnostic block; the client default matches the Host default; the suite owns scratch paths and leaves nothing behind |
+| Host version requirement | `engines.dsh` is a non-empty, lower-bound semver range with no `workspace:` protocol; still no peer or runtime dependencies. When a DSH installation is found the suite calls DSH's **own** `evaluatePluginCompatibility`: four older runtimes from `0.1.7-rc.2` to `0.2.2-rc.1` are refused, seven from `0.2.2-rc.2` to `1.0.0` are accepted, and this machine accepts the manifest |
+
+**The second layer of the host-version test needs the Electron runtime.** Plain `node` cannot read inside `app.asar`, so it only does the manifest checks and prints SKIP. To actually call DSH's own gate:
+
+```powershell
+$env:ELECTRON_RUN_AS_NODE=1
+$env:DSH_INSTALL_DIR="$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\app.asar\dsh"
+& "$env:LOCALAPPDATA\Programs\DeepSeek Harness\DeepSeek Harness.exe" test/compat.mjs
+```
 
 </details>
 

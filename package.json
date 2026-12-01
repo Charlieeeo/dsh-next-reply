@@ -1,6 +1,6 @@
 {
   "name": "dsh-next-reply",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "在每条回答下方显示最多 3 条竖排的下一步建议：建议由主回复自身给出、不额外调用模型；点文字填入输入框，点按钮直接发送。",
   "type": "module",
   "main": "lib/index.js",
@@ -38,7 +38,8 @@
     "下一步建议"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "dsh": ">=0.2.2-rc.2"
   },
   "author": "Charlieeeo",
   "repository": {
@@ -66,7 +67,7 @@
   },
   "license": "MIT",
   "scripts": {
-    "test": "node test/smoke.mjs && node test/probe-config.mjs",
+    "test": "node test/smoke.mjs && node test/probe-config.mjs && node test/compat.mjs",
     "test:real": "node test/replay-real-session.mjs",
     "preview": "node scripts/render-preview.mjs"
   }

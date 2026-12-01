@@ -1099,6 +1099,38 @@ await check('de-duplicates case-insensitively', () => {
   assert.deepEqual(labelsFromBody('Run tests || run tests || RUN TESTS'), ['Run tests'])
 })
 
+// Near-duplicates. A similarity threshold was tried and rejected on data: the
+// pair "重新生成附图 3" / "重新生成附图 5" scores HIGHER than the real repeat
+// "先跑一遍测试再说" / "先跑一遍测试再说吧", so no single cutoff can keep one and
+// drop the other. Dropping "A vs B" or "3 vs 5" eats the decision the row exists
+// to offer. So only what is provably the same string is merged: everything that
+// is not a letter or a digit is ignored, nothing else.
+await check('merges options that differ only in punctuation or spacing', () => {
+  assert.deepEqual(
+    labelsFromBody('按方案 A 继续，先不动第二步 || 按方案A继续，先不动第二步 || 先看数据'),
+    ['按方案 A 继续，先不动第二步', '先看数据'],
+  )
+})
+
+await check('keeps options that differ by one meaningful character (the decision itself)', () => {
+  // A vs B, 3 vs 5, CSV vs XLSX, 不动 vs 一起做: each is a different choice.
+  for (const [a, b] of [
+    ['按方案 A 继续，先不动第二步', '按方案 B 继续，先不动第二步'],
+    ['重新生成附图 3', '重新生成附图 5'],
+    ['把这张表导成 CSV 我再核对', '把这张表导成 XLSX 我再核对'],
+    ['按方案 A 继续，先不动第二步', '按方案 A 继续，第二步也一起做'],
+    ['换成英文标题，其余不动', '换成中文标题，其余不动'],
+  ]) {
+    assert.deepEqual(labelsFromBody(`${a} || ${b}`), [a, b], `must keep both: ${a} | ${b}`)
+  }
+})
+
+await check('keeps reordered clauses: they read as different requests', () => {
+  const a = '按方案 A 继续，先不动第二步'
+  const b = '先不动第二步，按方案 A 继续'
+  assert.deepEqual(labelsFromBody(`${a} || ${b}`), [a, b])
+})
+
 await check('keeps a long suggestion that the pill layout used to cut', () => {
   const sentence = '把这一轮的三条建议全部改成竖排显示，并且允许每条写到四十个汉字左右'
   assert.deepEqual(labelsFromBody(sentence), [sentence])

@@ -12,7 +12,7 @@
 <img alt="额外模型调用" src="https://img.shields.io/badge/extra%20model%20calls-0-f0a441?style=flat-square">
 <img alt="npm" src="https://img.shields.io/badge/npm-dsh--next--reply-cb3837?style=flat-square">
 
-`v0.8.0` · DSH `0.2.2-rc.x` · 桌面 / Web
+`v0.9.0` · DSH `>=0.2.2-rc.2` · 桌面 / Web
 
 **每条回答下方，三条竖排的下一步。点文字填入输入框，点按钮直接发送。**
 
@@ -292,7 +292,7 @@ events where including reasoning WOULD change the result: 0
 
 ### 几条工程纪律
 
-- **77 项测试 + 2 个探针**：组件测试、配置路由探针（用临时文件，绝不碰真实偏好）、真实日志回放。
+- **80 项测试 + 3 个探针**：组件测试、配置路由探针（用临时文件，绝不碰真实偏好）、宿主版本要求测试（用 DSH 自己的闸门）、真实日志回放。
 - **测试替身真会记住状态**：早期替身的 `useState` setter 是空函数，「发送后冻结」那条测试永远走不到分支——属于假绿灯。现在按 hook 槽位真正存值、每场景重置。
 - **预览图由脚本从源码渲染**：`scripts/render-preview.mjs` 从 `lib/client.js` 读字号、间距、圆角、图标尺寸等 8 项，任何一项对不上就拒绝渲染。手工画的图会过期——上一版预览图就还在画早已不存在的横排药丸。
 - **条目声明逐条可核对**：`scripts/awesome-entry.mjs` 把描述里的每一句对着代码验一遍（「最多 3 条」对 `MAX_CHIPS`、「零调用」对两半源码、「插入光标处」对 `captureInsertion`）。
@@ -310,9 +310,10 @@ events where including reasoning WOULD change the result: 0
 | 项 | 说明 |
 | --- | --- |
 | 实测内核 | DSH `0.2.2-rc.5` |
+| 宿主版本要求 | `engines.dsh` 声明 `>=0.2.2-rc.2`；不满足时 DSH **拒绝加载**并提示升级，不会出现"装得上但缺一块" |
 | 依赖槽位 | `conversation.chat.turnTail`、`conversation.chat.markdown.fence`、`settings.section` |
 | 依赖标准 props | `useChat` / `useSession` / `useInput` / `inputActions`；缺 `useInput` 时退化成 0.6 的行为 |
-| 槽位缺失时 | 那一格不渲染，其余功能照常 |
+| 槽位缺失时 | `settings.section` 缺失只影响设置页。**`markdown.fence` 不同**：它负责藏起 ```` ```suggest ```` 代码块，缺了它按钮照出、但源码会漏进对话——所以这个插槽从 `0.2.2-rc.2` 才开始有的版本被挡在版本要求之外 |
 | 依赖 / peer / private | `0` / `0` / `false` |
 
 ## ⚠️ 已知限制
@@ -326,13 +327,14 @@ events where including reasoning WOULD change the result: 0
 ## 🛠️ 开发
 
 ```powershell
-npm test                 # 77 项组件测试 + 配置探针
-node test/smoke.mjs      # 只跑组件测试
+npm test                 # 80 项组件测试 + 配置探针 + 兼容性测试
+node test/smoke.mjs         # 只跑组件测试
 node test/probe-config.mjs  # 只跑配置路由探针（用临时文件，不碰真实偏好）
+node test/compat.mjs        # 只跑宿主版本要求（能找到 DSH 安装时用它的真实闸门，找不到则明示 SKIP）
 ```
 
 <details>
-<summary><b>77 项测试覆盖了什么</b></summary>
+<summary><b>80 项组件测试覆盖了什么</b></summary>
 
 | 分组 | 覆盖 |
 | --- | --- |
@@ -343,13 +345,22 @@ node test/probe-config.mjs  # 只跑配置路由探针（用临时文件，不�
 | 旧值迁移 | 旧名字下的 `{directSend:false}` 折叠成 `draft` |
 | 注册 | 导出 `inject=['slots']`；`turnTail` 序位 60；`settings.section` 序位 55 与中文标题；`suggest` hoc 层存在且返回 `null` |
 | 布局 | 列表 `flexDirection: column`；每条一个行容器；文字 `whiteSpace: normal` 可换行、无省略号、无 260px 宽度上限 |
-| 解析 | 三选项；跨块标记；无标记返回 `null`；轮次隔离；超过 3 项截断；重复与空项丢弃；`{turn:{turn}}` 形态；JSON 数组兜底；剥引号与列表符；空白折叠；不分大小写去重；长句保留；160 字截断 |
+| 解析 | 三选项；跨块标记；无标记返回 `null`；轮次隔离；超过 3 项截断；重复与空项丢弃；`{turn:{turn}}` 形态；JSON 数组兜底；剥引号与列表符；空白折叠；不分大小写去重；**仅标点或空格不同的两条合并为一条**；**只差一个实义字的五组（方案 A/B、附图 3/5、CSV/XLSX、不动/一起做、英文/中文）全部保留**；语序对调保留；长句保留；160 字截断 |
 | 真实负载形状 | `data.blocks` 能读出标记；跨两个 text 块拼接；**推理块里的围栏不出按钮**；**推理不切断真围栏**；tool-call 块被忽略；只有推理时不渲染；纯工具步骤不渲染；旧 `content[]` 不回归 |
 | 发送模式 | `setDraft` + `submit`；有 `insertText` 时优先走守护插入；**草稿非空时置灰且不动作**；附件也算草稿 |
 | 填入模式 | 只插入不提交；有草稿时仍可用；插入被拒时**不退化成 `setDraft`**；老版本回落 `setDraft` |
 | 智能模式 | 每条三个控件；点文字只填入；纸飞机发送；气泡只填入；有草稿时纸飞机置灰而文字与气泡仍可用；两个图标可访问标签与图形各不相同；设置页首项且标"推荐" |
 | 守卫 | 同动作同句 900 ms 一次；文字与气泡共享冷却而发送独立；`phase` 非 `plain` 全部置灰；运行中全部置灰；**发送后整行冻结且不剩任何按钮**；填入不冻结 |
 | 健壮性 | 缺 `inputActions` 不抛错且置灰；畸形快照返回 `null`；悬停反馈覆盖三种控件；设置页含诊断块；客户端默认值与主机默认值一致；测试只碰临时文件 |
+| 宿主版本要求 | `engines.dsh` 是非空的下界 semver 范围、不含 `workspace:`、无上界；仍无 peer 与运行时依赖。找到 DSH 安装时再调它**自己的** `evaluatePluginCompatibility`：拒绝 `0.1.7-rc.2`…`0.2.2-rc.1` 四个旧宿主，放行 `0.2.2-rc.2`…`1.0.0` 七个，并确认当前机器接受本清单 |
+
+**宿主版本测试的第二层要用 Electron 运行时跑。** 普通 `node` 读不进 `app.asar`，所以它只能做清单结构检查并报 SKIP；要真正调用 DSH 自己的闸门：
+
+```powershell
+$env:ELECTRON_RUN_AS_NODE=1
+$env:DSH_INSTALL_DIR="$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\app.asar\dsh"
+& "$env:LOCALAPPDATA\Programs\DeepSeek Harness\DeepSeek Harness.exe" test/compat.mjs
+```
 
 </details>
 
