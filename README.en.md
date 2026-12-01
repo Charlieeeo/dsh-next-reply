@@ -258,7 +258,7 @@ No trip to settings to change intent — batch-filling and committing both work 
 
 ### A vertical row lets a suggestion be a full sentence
 
-Three suggestions stack vertically, each owning a full wrapping row, with a 160-character data cap and a prompt asking for 8–40 characters per item.
+Three suggestions stack vertically, each owning a full wrapping row, with a prompt asking for 20–80 characters per item, and a 160-character data cap (a runaway guard, not a style rule).
 
 Three pills on one line leave each about 260 px, so anything longer is eaten by an ellipsis — and the eaten part is exactly what decides whether you would send it. Vertically, the model can write "hold off, tighten the Raman floor from 100 dB to 95 dB and re-check the conclusion" instead of a fragment you have to complete yourself.
 
@@ -339,7 +339,7 @@ node test/compat.mjs         # host version requirement only (uses the real gate
 
 | Group | Coverage |
 | --- | --- |
-| Host half | injects `systemPrompt`; registers exactly one section; template carries the fence marker; the instruction now asks for 8–40 characters and states the row is vertical |
+| Host half | injects `systemPrompt`; registers exactly one section; template carries the fence marker; the instruction asks for 20–80 characters and states that rows wrap |
 | Delegated agents | the root agent keeps the instruction, a child gets an empty string |
 | Preference route | path and `kind`; GET default `smart`; each of the three modes persists and reads back; an unknown mode is 400 without touching the file; a legacy `{directSend}` body folds into a mode; unsupported method 405 |
 | Diagnostic route | POST appends, GET reads back, timestamp shape; the ring caps at 8; a junk `turn` is dropped; DELETE 405 |

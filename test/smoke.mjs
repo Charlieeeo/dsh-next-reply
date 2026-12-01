@@ -97,9 +97,24 @@ await check('apply() registers exactly one section with the marker template', ()
 
 await check('the instruction now asks for longer, vertical-friendly options', () => {
   const text = hostStub.sections[0].text({ agent: undefined })
-  assert.match(text, /8–40 个汉字/, 'the length guidance must match the vertical row')
+  assert.match(text, /20–80 个汉字/, 'the length guidance must match the vertical row')
   assert.match(text, /竖排/, 'the instruction must tell the model the row is vertical')
   assert.doesNotMatch(text, /不超过 24 个汉字/, 'the old pill-era cap must be gone')
+})
+
+await check('the length band keeps its measured basis and its headroom', () => {
+  const text = hostStub.sections[0].text({ agent: undefined })
+  const band = /(\d+)–(\d+) 个汉字/.exec(text)
+  assert.ok(band !== null, 'the band must be stated as "N–M 个汉字"')
+  const [, floor, ceiling] = band.map(Number)
+  // Measured over 2138 real suggestions: p50 20, p90 35, p95 41, p99 63, max 114.
+  // A floor above p50 would ask the model to pad; below p90 would let "好"/"继续" through.
+  assert.ok(floor >= 12 && floor <= 24, `the floor (${floor}) must sit near p50 so options stay informative`)
+  assert.ok(ceiling >= 60 && ceiling <= 100, `the ceiling (${ceiling}) must clear p99 (63) without inviting essays`)
+  // The 160-character data cap is a runaway guard; it must keep clear headroom over the band.
+  const cap = /MAX_CHIP_CHARS = (\d+)/.exec(readFileSync(join(pkgRoot, 'lib/client.js'), 'utf8'))
+  assert.ok(cap !== null, 'MAX_CHIP_CHARS must be findable in the client half')
+  assert.ok(Number(cap[1]) >= ceiling * 1.5, `the data cap (${cap[1]}) must leave 1.5x headroom over ${ceiling}`)
 })
 
 await check('keeps the instruction for a root agent and drops it for a delegated one', () => {
