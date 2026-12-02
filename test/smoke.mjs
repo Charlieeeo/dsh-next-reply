@@ -95,26 +95,37 @@ await check('apply() registers exactly one section with the marker template', ()
   assert.match(text, /\|\|/)
 })
 
-await check('the instruction now asks for longer, vertical-friendly options', () => {
+await check('the instruction asks for vertical-friendly, content-complete options', () => {
   const text = hostStub.sections[0].text({ agent: undefined })
-  assert.match(text, /20–80 个汉字/, 'the length guidance must match the vertical row')
   assert.match(text, /竖排/, 'the instruction must tell the model the row is vertical')
+  assert.match(text, /可换行/, 'the instruction must say the row wraps')
   assert.doesNotMatch(text, /不超过 24 个汉字/, 'the old pill-era cap must be gone')
 })
 
-await check('the length band keeps its measured basis and its headroom', () => {
+await check('the instruction carries no length floor and no binding ceiling', () => {
   const text = hostStub.sections[0].text({ agent: undefined })
-  const band = /(\d+)–(\d+) 个汉字/.exec(text)
-  assert.ok(band !== null, 'the band must be stated as "N–M 个汉字"')
-  const [, floor, ceiling] = band.map(Number)
-  // Measured over 2138 real suggestions: p50 20, p90 35, p95 41, p99 63, max 114.
-  // A floor above p50 would ask the model to pad; below p90 would let "好"/"继续" through.
-  assert.ok(floor >= 12 && floor <= 24, `the floor (${floor}) must sit near p50 so options stay informative`)
-  assert.ok(ceiling >= 60 && ceiling <= 100, `the ceiling (${ceiling}) must clear p99 (63) without inviting essays`)
-  // The 160-character data cap is a runaway guard; it must keep clear headroom over the band.
+  // Measured over 2314 real suggestions from 393 session logs: 169 (7.3%) already
+  // exceeded the old 40-character ceiling and the longest was 183, so the model never
+  // clamped itself to the stated number. A numeric band therefore does not lengthen
+  // output — it only risks the floor rejecting 1029 legitimate short sentences such as
+  // "重新派个子代理，目标还是刚才那个任务" (18 chars, a complete request).
+  assert.doesNotMatch(text, /每项 \d+–\d+ 个汉字/, 'no numeric floor: it would push short-but-complete options to pad')
+  assert.match(text, /长度不是约束/, 'the instruction must say length is not the constraint')
+  assert.match(text, /写清楚比写短重要/, 'the instruction must prioritise clarity over brevity')
+})
+
+await check('the instruction demands concrete objects, conditions and next steps', () => {
+  const text = hostStub.sections[0].text({ agent: undefined })
+  // The real lever measured: long suggestions carry more verbs (1.45 vs 0.38) and more
+  // clauses (2.48 vs 1.62) than short ones — they say more, they are not padded.
+  for (const keyword of ['对象', '条件', '下一步']) {
+    assert.ok(text.includes(keyword), `the instruction must ask for ${keyword}`)
+  }
+  assert.match(text, /可以直接执行/, 'the instruction must demand executability')
+  // The runaway guard stays in the data layer, not in the prompt.
   const cap = /MAX_CHIP_CHARS = (\d+)/.exec(readFileSync(join(pkgRoot, 'lib/client.js'), 'utf8'))
   assert.ok(cap !== null, 'MAX_CHIP_CHARS must be findable in the client half')
-  assert.ok(Number(cap[1]) >= ceiling * 1.5, `the data cap (${cap[1]}) must leave 1.5x headroom over ${ceiling}`)
+  assert.ok(Number(cap[1]) >= 160, `the data cap (${cap[1]}) must stay generous: it only stops a runaway paragraph`)
 })
 
 await check('keeps the instruction for a root agent and drops it for a delegated one', () => {
