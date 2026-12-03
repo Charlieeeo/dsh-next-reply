@@ -1175,6 +1175,26 @@ await check('rows carry an accessible label', () => {
   assert.equal(controlsOf(rowsOf(tree)[0])[0].props['aria-label'], '第 1 个下一步建议：甲')
 })
 
+// The self-check script must not mistake a discussion of the prompt for the
+// prompt itself. The first version of that script scanned every log line, so a
+// session where someone merely quoted the old wording was reported as V2 even
+// though the host was injecting V3. Only system messages count as evidence.
+await check('the self-check script only trusts system messages', () => {
+  const script = readFileSync(join(pkgRoot, 'scripts/verify-prompt.mjs'), 'utf8')
+  assert.match(script, /ev\?\.type !== 'system\/message'/, 'it must skip non-system events')
+  assert.match(script, /msg\.role !== 'system'/, 'it must require the system role')
+  assert.match(script, /每轮结尾的下一步选项/, 'it must look for the injected section')
+})
+
+await check('the self-check script ships with the package', () => {
+  const pkg = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8'))
+  assert.ok(
+    pkg.files.includes('scripts/verify-prompt.mjs'),
+    'scripts/verify-prompt.mjs must be in the files whitelist so npm users can run it'
+  )
+  assert.ok(pkg.scripts['verify:prompt'], 'npm run verify:prompt must exist')
+})
+
 // Nothing real was touched: the suite only ever owned the scratch paths.
 serverSide = { mode: 'smart' }
 rmSync(CONFIG_FILE, { force: true })

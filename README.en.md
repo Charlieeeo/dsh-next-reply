@@ -12,7 +12,7 @@ English | [**简体中文**](README.md)
 <img alt="Extra model calls" src="https://img.shields.io/badge/extra%20model%20calls-0-f0a441?style=flat-square">
 <img alt="npm" src="https://img.shields.io/badge/npm-dsh--next--reply-cb3837?style=flat-square">
 
-`v0.9.0` · DSH `>=0.2.2-rc.2` · Desktop / Web
+`v0.9.1` · DSH `>=0.2.2-rc.2` · Desktop / Web
 
 **Three vertical next steps under every answer. Click the text to fill the composer; click a button to send it.**
 
@@ -326,6 +326,33 @@ So the preference is a plain JSON file and the settings surface is a `settings.s
 - With text already in the composer, every send control is inert by design (it never overwrites).
 - A ```` ```suggest ```` block pasted by hand into a user message is swallowed by the same layer.
 - Subagent sessions receive no format instruction, so their answers carry nothing.
+
+## 🔍 How to confirm the plugin really took effect
+
+After editing the prompt or installing a new version, check which wording the host is actually injecting:
+
+```bash
+npm run verify:prompt
+```
+
+It unpacks the session log (`~/.dsh/sessions/.../session.v4.jsonl.zstd`), reads the system prompt the host really sent, and tells you which build you have:
+
+```
+共 1 处 system 注入，最后一处在 2026/12/3 09:18:41：
+  版本 V3 — 无字数范围 + 要求对象/条件/下一步（0.9.0 起）
+```
+
+| Version | Injected wording | Appears in |
+|---|---|---|
+| **V3** | no character range; asks for the **object, the condition and the next step** | 0.9.0 and later |
+| V2 | 20–80 characters per option | during 0.9.0 development, never released |
+| V1 | 8–40 characters per option | 0.8.0 and earlier |
+
+**Why the log and not the file**: the prompt is a constant frozen at module load. A running host and older sessions both keep the old wording, so reading the file on disk only shows the version you wish were there.
+
+Seeing V1 or V2 means the new build never loaded: **quit DSH → restart → open a new session → run the script again**. Refreshing the page is not enough.
+
+The script's usage and a ready-to-paste command that prints the raw injected text are in the [v0.9.1 release notes](https://github.com/Charlieeeo/dsh-next-reply/releases).
 
 ## 🛠️ Development
 
