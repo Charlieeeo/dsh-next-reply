@@ -37,6 +37,40 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host ''
 Write-Host '=== 核验 npmjs ===' -ForegroundColor Cyan
+# npm 的元数据、版本解析、tarball 三条复制链路到达时间不同。
+# 刚 publish 完立刻查会看到「版本列表还没有」——那是传播延迟，不是发布失败。
+# 这里逐项轮询等它们各自到位，再比对，避免把延迟误报成失败。
+function Wait-For {
+    param([scriptblock]$Probe, [string]$What, [int]$Tries = 30, [int]$GapSeconds = 20)
+    for ($i = 1; $i -le $Tries; $i++) {
+        if (& $Probe) { Write-Host "  OK  $What（第 $i 次尝试）" -ForegroundColor Green; return $true }
+        Write-Host "  ... $What 尚未就绪（第 $i/$Tries 次）" -ForegroundColor DarkGray
+        Start-Sleep -Seconds $GapSeconds
+    }
+    Write-Host "  FAIL $What 在 $Tries 次尝试后仍未就绪" -ForegroundColor Red
+    return $false
+}
+
+$packumentOk = Wait-For {
+    try {
+        $d = Invoke-RestMethod -Uri "https://registry.npmjs.org/dsh-next-reply?cb=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())" -TimeoutSec 20
+        $d.versions.PSObject.Properties.Name -contains '0.9.1'
+    } catch { $false }
+} 'packument 已含 0.9.1'
+
+$resolveOk = Wait-For {
+    (npm view dsh-next-reply versions --registry=$Reg 2>&1 | Select-Object -Last 1) -match '0\.9\.1'
+} 'npm 版本解析已跟上'
+
+$dl = "$env:TEMP\npm_dl_$Version.tgz"
+$tarballOk = Wait-For {
+    try {
+        Invoke-WebRequest -Uri "https://registry.npmjs.org/dsh-next-reply/-/dsh-next-reply-$Version.tgz" -OutFile $dl -TimeoutSec 25 -ErrorAction Stop
+        $true
+    } catch { $false }
+} 'tarball 可下载'
+
+Write-Host ''
 npm view dsh-next-reply versions --registry=$Reg | Select-Object -Last 5
 npm view dsh-next-reply dist-tags --registry=$Reg
 
@@ -49,10 +83,10 @@ Write-Host ''
 Write-Host '=== 核验 registry 上的 tarball 与本地一致 ===' -ForegroundColor Cyan
 $local = (Get-FileHash "$Repo\dsh-next-reply-$Version.tgz" -Algorithm SHA256).Hash
 Write-Host "本地   sha256: $local"
-$dl = "$env:TEMP\npm_dl_$Version.tgz"
-Invoke-WebRequest -Uri "https://registry.npmjs.org/dsh-next-reply/-/dsh-next-reply-$Version.tgz" -OutFile $dl
-$remote = (Get-FileHash $dl -Algorithm SHA256).Hash
-Write-Host "registry sha256: $remote"
+if (Test-Path $dl) {
+    $remote = (Get-FileHash $dl -Algorithm SHA256).Hash
+    Write-Host "registry sha256: $remote"
+}
 if ($local -eq $remote) {
     Write-Host '✓ 逐字节一致' -ForegroundColor Green
 } else {
