@@ -293,7 +293,7 @@ So the preference is a plain JSON file and the settings surface is a `settings.s
 
 ### A few engineering disciplines
 
-- **80 component checks plus three probes**: the component suite, a preference-route probe (scratch files, never the real preference), a host-version-requirement test (run through DSH's own gate), and a real-log replay.
+- **82 component checks plus three probes**: the component suite, a preference-route probe (scratch files, never the real preference), a host-version-requirement test (run through DSH's own gate), and a real-log replay.
 - **The test stand-in actually remembers state**: the first one's `useState` setter was a no-op, so the "freeze after send" test could never reach its branch — a green light for nothing. It now stores values in hook slots and resets between scenarios.
 - **The previews are rendered from source**: `scripts/render-preview.mjs` reads the font size, both gaps, corner radius and icon box out of `lib/client.js` and refuses to render when any of them disagrees. Hand-drawn pictures drift — the previous preview still showed a pill row that no longer exists.
 - **Every entry claim is checked against code**: `scripts/awesome-entry.mjs` validates the description line by line ("up to three" against `MAX_CHIPS`, "zero calls" against both halves, "inserts at the caret" against `captureInsertion`).
@@ -320,6 +320,8 @@ So the preference is a plain JSON file and the settings surface is a `settings.s
 ## ⚠️ Known limitations
 
 - Relies on the model following the format; **a turn that does not follow it shows nothing** — no error, no gap. The settings page records why.
+- The model occasionally offers more than three suggestions; **only the first three are shown and the rest are dropped silently** (no error, no notice). That is the cap by design, not de-duplication — de-duplication merges two options into one, dropping makes them vanish.
+- After you edit the prompt inside the plugin, **DSH must be restarted and a new session opened** for it to take effect: the prompt is a constant frozen at module load, so existing sessions keep the old wording too.
 - In smart mode each suggestion takes a full row, so three of them use noticeably more vertical space in a narrow window.
 - With text already in the composer, every send control is inert by design (it never overwrites).
 - A ```` ```suggest ```` block pasted by hand into a user message is swallowed by the same layer.
@@ -328,14 +330,14 @@ So the preference is a plain JSON file and the settings surface is a `settings.s
 ## 🛠️ Development
 
 ```powershell
-npm test                    # 80 component checks + the config probe + the compatibility test
+npm test                    # 82 component checks + the config probe + the compatibility test
 node test/smoke.mjs         # component checks only
 node test/probe-config.mjs  # config route only (scratch file, never the real preference)
 node test/compat.mjs         # host version requirement only (uses the real gate when a DSH install is found, and prints SKIP when not)
 ```
 
 <details>
-<summary><b>What the 80 component checks cover</b></summary>
+<summary><b>What the 82 component checks cover</b></summary>
 
 | Group | Coverage |
 | --- | --- |
