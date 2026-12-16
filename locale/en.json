@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Next-reply suggestions",
+    "description": "Shows up to three vertical next-step suggestions under each reply. The main reply supplies them itself, so no extra model call is made. Clicking the text inserts a suggestion into the composer (undoable and never overwriting an existing draft); the paper-plane button sends it directly and the bubble button only inserts it. Switch the click behaviour in Settings → 下一步建议 (Next-reply). Turns where the model does not follow the format show nothing, and the settings page lists why."
+  }
+}

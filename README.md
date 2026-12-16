@@ -8,11 +8,11 @@
 <img alt="许可证" src="https://img.shields.io/badge/license-MIT-1f2430?style=flat-square">
 <img alt="依赖数" src="https://img.shields.io/badge/dependencies-zero-4b6fff?style=flat-square">
 <img alt="构建步骤" src="https://img.shields.io/badge/build%20step-none-7da1de?style=flat-square">
-<img alt="适配内核" src="https://img.shields.io/badge/dsh-0.2.2--rc.5-2f6f4f?style=flat-square">
+<img alt="适配内核" src="https://img.shields.io/badge/dsh-0.3.0--rc.2-2f6f4f?style=flat-square">
 <img alt="额外模型调用" src="https://img.shields.io/badge/extra%20model%20calls-0-f0a441?style=flat-square">
 <img alt="npm" src="https://img.shields.io/badge/npm-dsh--next--reply-cb3837?style=flat-square">
 
-`v0.9.1` · DSH `>=0.2.2-rc.2` · 桌面 / Web
+`v0.10.0` · DSH `>=0.3.0-rc.2` · 桌面 / Web
 
 **每条回答下方，三条竖排的下一步。点文字填入输入框，点按钮直接发送。**
 
@@ -280,6 +280,8 @@ events where including reasoning WOULD change the result: 0
 
 读取时**只取 `kind: 'text'`**，与内核自己的 `hasAssistantReplyContent` 一致。这个细节很重要：把 `reasoning` 一起读进来，推理里提到 `suggest` 就会造出假按钮，推理插在两段正文之间还会把围栏切断。
 
+0.3.0 起，`turnTail` 的 `turn` 是 `TurnLocation`，它的业务数据里就带着本轮的 `turn-tail`（含收尾回答 `closing`）。插件**优先直接读它**，不再依赖 Chat 快照已经加载了哪些节点；没有这个业务数据时才退回按快照扫描，所以旧形状和分页加载的会话都不受影响。
+
 这条是用**真实会话日志回放**发现的——77 项单元测试全绿也没抓出来。所以仓库里带了 `npm run test:real`，解压真实 `session.v4.jsonl.zstd` 再跑一遍读取器。
 
 ### 零依赖，从任何路径都能装
@@ -292,7 +294,7 @@ events where including reasoning WOULD change the result: 0
 
 ### 几条工程纪律
 
-- **82 项测试 + 3 个探针**：组件测试、配置路由探针（用临时文件，绝不碰真实偏好）、宿主版本要求测试（用 DSH 自己的闸门）、真实日志回放。
+- **92 项测试 + 3 个探针**：组件测试、配置路由探针（用临时文件，绝不碰真实偏好）、宿主版本要求测试（用 DSH 自己的闸门）、真实日志回放。
 - **测试替身真会记住状态**：早期替身的 `useState` setter 是空函数，「发送后冻结」那条测试永远走不到分支——属于假绿灯。现在按 hook 槽位真正存值、每场景重置。
 - **预览图由脚本从源码渲染**：`scripts/render-preview.mjs` 从 `lib/client.js` 读字号、间距、圆角、图标尺寸等 8 项，任何一项对不上就拒绝渲染。手工画的图会过期——上一版预览图就还在画早已不存在的横排药丸。
 - **条目声明逐条可核对**：`scripts/awesome-entry.mjs` 把描述里的每一句对着代码验一遍（「最多 3 条」对 `MAX_CHIPS`、「零调用」对两半源码、「插入光标处」对 `captureInsertion`）。
@@ -309,17 +311,19 @@ events where including reasoning WOULD change the result: 0
 
 | 项 | 说明 |
 | --- | --- |
-| 实测内核 | DSH `0.2.2-rc.5` |
-| 宿主版本要求 | `engines.dsh` 声明 `>=0.2.2-rc.2`；不满足时 DSH **拒绝加载**并提示升级，不会出现"装得上但缺一块" |
+| 实测内核 | DSH `0.3.0-rc.2`（0.10.0 起；0.9.1 曾实测 `0.2.2-rc.5`） |
+| 宿主版本要求 | `engines.dsh` 声明 `>=0.3.0-rc.2`；不满足时 DSH **拒绝加载**并提示升级，不会出现"装得上但缺一块" |
 | 依赖槽位 | `conversation.chat.turnTail`、`conversation.chat.markdown.fence`、`settings.section` |
 | 依赖标准 props | `useChat` / `useSession` / `useInput` / `inputActions`；缺 `useInput` 时退化成 0.6 的行为 |
-| 槽位缺失时 | `settings.section` 缺失只影响设置页。**`markdown.fence` 不同**：它负责藏起 ```` ```suggest ```` 代码块，缺了它按钮照出、但源码会漏进对话——所以这个插槽从 `0.2.2-rc.2` 才开始有的版本被挡在版本要求之外 |
+| 宿主路由鉴权 | 两条路由都显式声明 `auth: 'required'`；0.2.2-rc.2 起 `connection.requestRejection` 已移除，改由 WebServer 统一鉴权 |
+| 收尾回答来源 | 0.3.0 起优先读 `TurnLocation.data` 的 `turn-tail` 业务值（`closing`）；没有时退回扫描 Chat 快照 |
+| 槽位缺失时 | `settings.section` 缺失只影响设置页。**`markdown.fence` 不同**：它负责藏起 ```` ```suggest ```` 代码块，缺了它按钮照出、但源码会漏进对话。0.10.0 起把最低版本抬到实测过的 `0.3.0-rc.2`（`TurnLocation` 业务数据与插件展示元数据都依赖新版内核） |
 | 依赖 / peer / private | `0` / `0` / `false` |
 
 ## ⚠️ 已知限制
 
 - 依赖模型遵守格式；**不遵守格式的那一轮没有建议**——不报错、不留空行。设置页能看到这一轮被记了原因。
-- 模型偶尔给超过三条建议；**界面只显示前三条，多出来的会被静默丢弃**（不报错、不提示）。这是上限设计，不是去重——去重会把两条合成一条，丢弃是直接消失。
+- 模型偶尔给超过三条建议；提示词已明确「界面只显示前 3 条，第 4 条及以后会被直接丢弃」，解析层同样只保留前三条。这是上限设计，不是去重——去重会把两条合成一条，丢弃是直接消失。
 - 改插件里的提示词后**必须重启 DSH 并新建会话**才生效：提示词是模块加载时一次性固化的常量，旧会话也会继续用旧文案。
 - 智能模式下每条建议占一整行，三条建议在窄窗口里会比较占纵向空间。
 - 输入框里已有草稿时，所有"发送"控件不可点（故意的：不覆盖你的字）。
@@ -338,52 +342,55 @@ npm run verify:prompt
 
 ```
 共 1 处 system 注入，最后一处在 2026/12/3 09:18:41：
-  版本 V3 — 无字数范围 + 要求对象/条件/下一步（0.9.0 起）
+  版本 V4 — 无字数范围 + 三要素 + 明确只显示前 3 条（0.10.0 起）
 ```
 
 | 版本 | 注入的文案 | 出现在 |
 |---|---|---|
-| **V3** | 不设字数范围，要求写清**对象/条件/下一步** | 0.9.0 起 |
+| **V4** | 不设字数范围，要求写清**对象/条件/下一步**，并写明只显示前 3 条、多写的直接丢弃 | 0.10.0 起 |
+| V3 | 不设字数范围，要求写清**对象/条件/下一步** | 0.9.0–0.9.1 |
 | V2 | 每项 20–80 个汉字 | 0.9.0 开发中，未正式发布 |
 | V1 | 每项 8–40 个汉字 | 0.8.0 及更早 |
 
 **为什么必须看日志而不是看文件**：提示词是模块级常量，宿主 import 时一次性固化。运行中的宿主和旧会话都还在用旧文案，看磁盘上的文件只能看到你想看到的那一份。
 
-看到 V1 或 V2，说明新版本没真正加载：**关掉 DSH → 重启 → 新建会话 → 再跑一次脚本**。只刷新页面没用。
+看到 V1–V3，说明新版本没真正加载：**关掉 DSH → 重启 → 新建会话 → 再跑一次脚本**。只刷新页面没用。
 
-想自己看原文，脚本的用法和一段可直接粘贴的命令都写在 [v0.9.1 的 Release 说明](https://github.com/Charlieeeo/dsh-next-reply/releases) 里。
+想自己看原文，脚本的用法和一段可直接粘贴的命令都写在 [v0.10.0 的 Release 说明](https://github.com/Charlieeeo/dsh-next-reply/releases) 里。
 
 ## 🛠️ 开发
 
 ```powershell
-npm test                 # 82 项组件测试 + 配置探针 + 兼容性测试
+npm test                 # 92 项组件测试 + 配置探针 + 兼容性测试
 node test/smoke.mjs         # 只跑组件测试
 node test/probe-config.mjs  # 只跑配置路由探针（用临时文件，不碰真实偏好）
 node test/compat.mjs        # 只跑宿主版本要求（能找到 DSH 安装时用它的真实闸门，找不到则明示 SKIP）
 ```
 
 <details>
-<summary><b>82 项组件测试覆盖了什么</b></summary>
+<summary><b>92 项组件测试覆盖了什么</b></summary>
 
 | 分组 | 覆盖 |
 | --- | --- |
-| 主机段 | 注入 `systemPrompt`；只注册一条 section；模板含代码块标记；指令说明竖排可换行，并要求每条写清对象、条件、下一步（不设字数范围） |
+| 主机段 | 注入 `systemPrompt`；只注册一条 section；模板含代码块标记；指令说明竖排可换行，并要求每条写清对象、条件、下一步（不设字数范围）；写明只显示前 3 条、第 4 条起丢弃 |
 | 代理会话 | 根代理保留指令、子代理返回空串 |
 | 偏好路由 | 注册路径与 `kind`；GET 默认 `smart`；三种模式各自落盘并可回读；未知模式 400 且不改文件；旧 `{directSend}` 载荷折叠成模式；不支持的 405 |
 | 诊断路由 | POST 追加、GET 回读、时间戳格式；环形缓冲封顶 8 条；非法 `turn` 被丢弃；DELETE 405 |
+| 路由鉴权 | 两条路由显式 `auth: 'required'`；源码不再调用已移除的 `connection.requestRejection` |
 | 旧值迁移 | 旧名字下的 `{directSend:false}` 折叠成 `draft` |
 | 注册 | 导出 `inject=['slots']`；`turnTail` 序位 60；`settings.section` 序位 55 与中文标题；`suggest` hoc 层存在且返回 `null` |
 | 布局 | 列表 `flexDirection: column`；每条一个行容器；文字 `whiteSpace: normal` 可换行、无省略号、无 260px 宽度上限 |
-| 解析 | 三选项；跨块标记；无标记返回 `null`；轮次隔离；超过 3 项截断；重复与空项丢弃；`{turn:{turn}}` 形态；JSON 数组兜底；剥引号与列表符；空白折叠；不分大小写去重；**仅标点或空格不同的两条合并为一条**；**只差一个实义字的五组（方案 A/B、附图 3/5、CSV/XLSX、不动/一起做、英文/中文）全部保留**；语序对调保留；长句保留；160 字截断 |
-| 真实负载形状 | `data.blocks` 能读出标记；跨两个 text 块拼接；**推理块里的围栏不出按钮**；**推理不切断真围栏**；tool-call 块被忽略；只有推理时不渲染；纯工具步骤不渲染；旧 `content[]` 不回归 |
+| 解析 | 三选项；跨块标记；无标记返回 `null`；轮次隔离；超过 3 项截断；重复与空项丢弃；`{turn:{turn}}` 形态；JSON 数组兜底；剥引号与列表符；空白折叠；不分大小写去重；**仅标点或空格不同的两条合并为一条**；**只差一个实义字的五组（方案 A/B、附图 3/5、CSV/XLSX、不动/一起做、英文/中文）全部保留**；语序对调保留；长句保留；160 字截断；**取最后一个 `suggest` 块**；**围栏语言大小写不敏感** |
+| 真实负载形状 | `data.blocks` 能读出标记；跨两个 text 块拼接；**推理块里的围栏不出按钮**；**推理不切断真围栏**；tool-call 块被忽略；只有推理时不渲染；纯工具步骤不渲染；旧 `content[]` 不回归；**0.3.0 `TurnLocation.data` 直读收尾回答（空 Chat 快照也能出）**；**收尾回答为空时不误扫旧回答**；**无 `turn-tail` 数据时回退扫描** |
 | 发送模式 | `setDraft` + `submit`；有 `insertText` 时优先走守护插入；**草稿非空时置灰且不动作**；附件也算草稿 |
 | 填入模式 | 只插入不提交；有草稿时仍可用；插入被拒时**不退化成 `setDraft`**；老版本回落 `setDraft` |
 | 智能模式 | 每条三个控件；点文字只填入；纸飞机发送；气泡只填入；有草稿时纸飞机置灰而文字与气泡仍可用；两个图标可访问标签与图形各不相同；设置页首项且标"推荐" |
 | 守卫 | 同动作同句 900 ms 一次；文字与气泡共享冷却而发送独立；`phase` 非 `plain` 全部置灰；运行中全部置灰；**发送后整行冻结且不剩任何按钮**；填入不冻结 |
 | 健壮性 | 缺 `inputActions` 不抛错且置灰；畸形快照返回 `null`；悬停反馈覆盖三种控件；设置页含诊断块；客户端默认值与主机默认值一致；测试只碰临时文件 |
-| 宿主版本要求 | `engines.dsh` 是非空的下界 semver 范围、不含 `workspace:`、无上界；仍无 peer 与运行时依赖。找到 DSH 安装时再调它**自己的** `evaluatePluginCompatibility`：拒绝 `0.1.7-rc.2`…`0.2.2-rc.1` 四个旧宿主，放行 `0.2.2-rc.2`…`1.0.0` 七个，并确认当前机器接受本清单 |
+| 插件元数据 | `exports["./locale/*.json"]` 存在；`files` 含 `locale/*.json`；包根 `icon` 仍在；`locale/zh.json` 与 `locale/en.json` 都带非空 `meta.title` / `meta.description` |
+| 宿主版本要求 | `engines.dsh` 是非空的下界 semver 范围、不含 `workspace:`、无上界；仍无 peer 与运行时依赖。找到 DSH 安装时再调它**自己的** `evaluatePluginCompatibility`：拒绝 `0.1.7-rc.2`…`0.3.0-rc.1` 七个旧宿主，放行 `0.3.0-rc.2`…`1.0.0` 七个，并确认当前机器接受本清单 |
 
-**宿主版本测试的第二层要用 Electron 运行时跑。** 普通 `node` 读不进 `app.asar`，所以它只能做清单结构检查并报 SKIP；要真正调用 DSH 自己的闸门：
+**宿主版本测试的第二层要用 Electron 运行时跑。** 普通 `node` 读不进 `app.asar`，所以测试会检查环境变量 `DSH_NODE_EXECUTABLE`：在 DSH 的终端里跑 `npm test` 时，它会自动用 `ELECTRON_RUN_AS_NODE=1` 自重启再跑真实闸门；在别处运行且找不到安装时才会报 SKIP。也可手动指定：
 
 ```powershell
 $env:ELECTRON_RUN_AS_NODE=1

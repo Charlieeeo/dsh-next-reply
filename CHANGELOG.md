@@ -2,6 +2,29 @@
 
 本文件只记**用户能感知的变化**与**踩过的坑**。每条都写清"为什么"，因为下一版最可能重犯的就是同一个错。
 
+## 0.10.0 — 2026-12-16
+
+### 变更（宿主版本要求）
+
+- **`engines.dsh` 从 `>=0.2.2-rc.2` 抬到 `>=0.3.0-rc.2`**。0.10.0 的宿主与客户端行为只在 0.3.0-rc.2 上核对过：`TurnLocation` 的业务数据（`turn-tail` / `closing`）、React 19 的客户端基线、插件展示元数据读取都要求这一代内核。旧宿主会被 DSH 直接拒绝加载并提示升级；0.9.1 及以前仍可在 0.2.x 上使用。兼容性测试同步换了基线：拒绝 7 个旧版本（`0.1.7-rc.2` … `0.3.0-rc.1`），放行 7 个（`0.3.0-rc.2` … `1.0.0`）。
+- **兼容性测试不再必须手动用 Electron 跑**。普通 Node 读不进 `app.asar`，上一版只能打印 SKIP；现在 `test/compat.mjs` 发现环境变量 `DSH_NODE_EXECUTABLE` 时会以 `ELECTRON_RUN_AS_NODE=1` 自重启，在 DSH 的终端里 `npm test` 就会走到 DSH 自己的 `evaluatePluginCompatibility`。
+
+### 修复
+
+- **宿主路由里已失效的鉴权门被移除**。宿主原先用 `ctx.get('connection').requestRejection(req)` 拦截跨源请求，但该接口在 0.2.2-rc.2 已被移除（改由 WebServer 按路由的 `auth` 策略准入）；代码里的 `typeof ... === 'function'` 判断让它看起来还能用，实际只是碰巧依赖 WebServer 的默认 `required`。现在两条路由（`/config`、`/diag`）显式声明 `auth: 'required'`，默认策略哪天放宽也不会把读用户偏好的接口变成匿名。测试断言 `auth` 并确认源码不再查 `connection`。
+- **0.3.0 客户端直读 `TurnLocation.data` 里的收尾回答**。`turn-tail` 槽位拿到的是 `TurnLocation`，它的业务数据带着本轮的 `turn-tail` 值（`closing` 是收尾回答，`blocks` 与快照节点同形）。插件现在优先读它，不再依赖 Chat 快照里已加载了哪些节点；`closing` 为 `null` 时直接判为"本轮无收尾回答"，不会误扫旧回答。没有这个业务数据（旧形状或数据缺失）时仍回退到原扫描。新增 3 项测试：空 Chat 快照靠业务数据出三条、`closing` 为 `null` 不误扫、无数据时回退扫描。
+
+### 新增
+
+- **提示词补第 9 条：最多 3 项，第 4 条及以后会被直接丢弃**。0.9.0 的遗留悬案是"多写的第 4 条被静默丢掉、模型不知道"；现在让模型知道上限的真实后果，仍保留"没下一步时只给 1–2 项"。`verify:prompt` 同步能识别 **V4** 文案（`0.9.0–0.9.1` 的记为 V3）。注意：改提示词仍需重启宿主并新建会话才对运行中的宿主生效。
+- **Plugins 页展示元数据**：新增 `locale/zh.json`、`locale/en.json`（`meta.title` / `meta.description`），`exports` 增加 `./locale/*.json`，`files` 白名单加 `locale/*.json`。0.3.0 的插件页只从导出 locale 读取显示文本，且以 `locale/en.json` 所在目录为基准扫描其他语言；缺了它插件页只能回退成包名和原始 `description`。包根 `icon` 继续沿用（优先级高于 `./icon`）。
+- **`suggest` 围栏解析更稳**：改为取回复里的**最后一个** `suggest` 围栏（提示词要求在结尾只给一个；正文若先引用示例再给真块，旧实现会取错），且围栏语言大小写不敏感（与渲染层把语言 word 转小写的规则一致）。真实日志回放脚本里的复制版解析器同步改为当前的 `dedupeKey` 规则，不再停留在旧的按小写去重。
+
+### 变更
+
+- 组件测试 84 → 92 项；`README.md` / `README.en.md` 的版本、兼容性表、已知限制与测试清单同步更新；`package.json` 版本 0.10.0。
+- 遗留注释纠偏：`systemPrompt.section` 的序位 118 原先注释写"紧跟在 AgentTeams usage (117) 后"，但 0.3.0 的提示词序位表已把 AgentTeams 放到 600、Timeline 规划段在 120；118 的真实位置是在 Timeline 规划段之前、工具说明（1000+）之前。
+
 ## 0.9.1 — 2026-12-03
 
 ### 新增

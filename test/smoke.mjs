@@ -128,6 +128,13 @@ await check('the instruction demands concrete objects, conditions and next steps
   assert.ok(Number(cap[1]) >= 160, `the data cap (${cap[1]}) must stay generous: it only stops a runaway paragraph`)
 })
 
+await check('the instruction says only the first three options are shown', () => {
+  const text = hostStub.sections[0].text({ agent: undefined })
+  assert.match(text, /只显示前 3 条/, 'the prompt must say the UI shows only the first three')
+  assert.match(text, /第 4 条/, 'the prompt must name the drop boundary')
+  assert.match(text, /丢弃/, 'the prompt must say the rest is dropped, not merged')
+})
+
 await check('keeps the instruction for a root agent and drops it for a delegated one', () => {
   const sections = []
   const rootAgent = { id: 'root' }
@@ -154,6 +161,12 @@ await check('apply() registers the preference and diagnostic routes', () => {
     hostStub.routes.map((route) => route.path).sort(),
     [CONFIG_PATH, DIAG_PATH],
   )
+})
+
+await check('routes opt into WebServer auth explicitly instead of the removed connection gate', () => {
+  for (const route of hostStub.routes) assert.equal(route.auth, 'required')
+  const source = readFileSync(join(pkgRoot, 'lib/index.js'), 'utf8')
+  assert.doesNotMatch(source, /ctx\.get\(['"]connection['"]\)/, 'the removed connection gate must not be consulted')
 })
 
 /** Invoke one route handler with a fake request/response pair. */
@@ -970,6 +983,53 @@ await check('reads a marker out of the real data.blocks shape', () => {
   assert.deepEqual(labelsOf(tree), ['真甲', '真乙', '真丙'])
 })
 
+/**
+ * A 0.3.0 `TurnLocation`: the owner `turn` prop is an object whose data store
+ * carries the Turn's `turn-tail` business value `{ closing }`.
+ */
+function turnLocationWith(turn, closingBlocks) {
+  const closing = closingBlocks === null ? null : {
+    status: 'settled', turn, step: 1, time: 0, blocks: closingBlocks,
+  }
+  return {
+    turn,
+    status: 'closed',
+    steps: [],
+    data: { get: (key) => (key === 'turn-tail' ? { turn, closing } : undefined) },
+  }
+}
+
+await check('reads the closing answer straight from the 0.3.0 TurnLocation data store', () => {
+  // No chat nodes at all: only the owner's Turn data can produce rows, proving
+  // the direct path works even when the loaded Chat window lacks nodes.
+  const turn = turnLocationWith(3, [
+    { kind: 'text', text: '正文。\n```suggest\n直读甲 || 直读乙 || 直读丙\n```' },
+  ])
+  const tree = renderRows(rowCell.component, {
+    turn,
+    chat: { order: [], nodes: new Map() },
+    inputActions: {},
+  })
+  assert.deepEqual(labelsOf(tree), ['直读甲', '直读乙', '直读丙'])
+})
+
+await check('a TurnLocation that closed without an answer renders nothing instead of scanning chat', () => {
+  const turn = turnLocationWith(3, null)
+  const chat = chatWithBlocks(3, [
+    { kind: 'text', text: '旧回答\n```suggest\n旧甲 || 旧乙\n```' },
+  ])
+  assert.equal(renderRows(rowCell.component, { turn, chat, inputActions: {} }), null)
+})
+
+await check('a TurnLocation without turn-tail data still falls back to the chat scan', () => {
+  const turn = { turn: 3, data: { get: () => undefined } }
+  const chat = chatWithBlocks(3, [
+    { kind: 'text', text: '正文\n```suggest\n回退甲 || 回退乙\n```' },
+  ])
+  const tree = renderRows(rowCell.component, { turn, chat, inputActions: {} })
+  assert.deepEqual(labelsOf(tree), ['回退甲', '回退乙'])
+})
+
 await check('a marker split across two text blocks still parses', () => {
   const chat = chatWithBlocks(3, [
     { kind: 'text', text: '前言 ```suggest\n块甲' },
@@ -1046,6 +1106,20 @@ await check('parses a `suggest` fenced block', () => {
   const chat = chatWith(3, ['好的。\n```suggest\n按方案 A 继续 || 先看数据再定 || 换成英文标题\n```\n'])
   const tree = renderRows(rowCell.component, { turn: 3, chat, inputActions: {} })
   assert.deepEqual(labelsOf(tree), ['按方案 A 继续', '先看数据再定', '换成英文标题'])
+})
+
+await check('uses the last suggest block when a reply quotes an earlier example', () => {
+  const chat = chatWith(3, [
+    '格式像这样：\n```suggest\n示例甲 || 示例乙\n```\n真正的结尾：\n```suggest\n真甲 || 真乙\n```',
+  ])
+  const tree = renderRows(rowCell.component, { turn: 3, chat, inputActions: {} })
+  assert.deepEqual(labelsOf(tree), ['真甲', '真乙'])
+})
+
+await check('matches the suggest fence language case-insensitively', () => {
+  const chat = chatWith(3, ['```Suggest\n大小甲 || 大小乙\n```'])
+  const tree = renderRows(rowCell.component, { turn: 3, chat, inputActions: {} })
+  assert.deepEqual(labelsOf(tree), ['大小甲', '大小乙'])
 })
 
 await check('tolerates one option per line inside the fence', () => {
@@ -1184,6 +1258,7 @@ await check('the self-check script only trusts system messages', () => {
   assert.match(script, /ev\?\.type !== 'system\/message'/, 'it must skip non-system events')
   assert.match(script, /msg\.role !== 'system'/, 'it must require the system role')
   assert.match(script, /每轮结尾的下一步选项/, 'it must look for the injected section')
+  assert.match(script, /ver: 'V4'/, 'it must recognise the 0.10.0 wording')
 })
 
 await check('the self-check script ships with the package', () => {
@@ -1193,6 +1268,18 @@ await check('the self-check script ships with the package', () => {
     'scripts/verify-prompt.mjs must be in the files whitelist so npm users can run it'
   )
   assert.ok(pkg.scripts['verify:prompt'], 'npm run verify:prompt must exist')
+})
+
+await check('ships Plugins-page metadata and exports its locale files', () => {
+  const pkg = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8'))
+  assert.equal(pkg.exports['./locale/*.json'], './locale/*.json')
+  assert.ok(pkg.files.includes('locale/*.json'), 'locale JSON must be in the files whitelist')
+  assert.ok(typeof pkg.icon === 'string' && pkg.icon !== '', 'the package-root icon must stay declared')
+  for (const lang of ['zh', 'en']) {
+    const meta = JSON.parse(readFileSync(join(pkgRoot, 'locale', `${lang}.json`), 'utf8')).meta
+    assert.ok(typeof meta.title === 'string' && meta.title.trim() !== '', `${lang} meta.title`)
+    assert.ok(typeof meta.description === 'string' && meta.description.trim() !== '', `${lang} meta.description`)
+  }
 })
 
 // Nothing real was touched: the suite only ever owned the scratch paths.

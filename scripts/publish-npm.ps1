@@ -15,7 +15,7 @@
 $ErrorActionPreference = 'Stop'
 $Repo    = 'E:\Dsh_File\dsh-next-reply'
 $Reg     = 'https://registry.npmjs.org/'
-$Version = '0.9.1'
+$Version = '0.10.0'
 
 Set-Location $Repo
 
@@ -54,12 +54,12 @@ function Wait-For {
 $packumentOk = Wait-For {
     try {
         $d = Invoke-RestMethod -Uri "https://registry.npmjs.org/dsh-next-reply?cb=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())" -TimeoutSec 20
-        $d.versions.PSObject.Properties.Name -contains '0.9.1'
+        $d.versions.PSObject.Properties.Name -contains '0.10.0'
     } catch { $false }
-} 'packument 已含 0.9.1'
+} 'packument 已含 0.10.0'
 
 $resolveOk = Wait-For {
-    (npm view dsh-next-reply versions --registry=$Reg 2>&1 | Select-Object -Last 1) -match '0\.9\.1'
+    (npm view dsh-next-reply versions --registry=$Reg 2>&1 | Select-Object -Last 1) -match '0\.10\.0'
 } 'npm 版本解析已跟上'
 
 $dl = "$env:TEMP\npm_dl_$Version.tgz"

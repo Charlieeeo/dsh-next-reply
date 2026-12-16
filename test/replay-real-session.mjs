@@ -59,8 +59,10 @@ console.log(`log: ${starts.length} frames (${torn} torn), ${records.length} JSON
 // ---------------------------------------------------------- shipped logic
 
 /** Copied verbatim from lib/client.js so this runs the real rules. */
-const COMMENT_MARKER = /<!--\s*NEXT:\s*([\s\S]*?)-->/
-const FENCE_MARKER = /```suggest[ \t]*\r?\n([\s\S]*?)```/
+const COMMENT_MARKER = /<!--\s*NEXT:\s*([\s\S]*?)-->/i
+const FENCE_MARKER = /```suggest[ \t]*\r?\n([\s\S]*?)```/i
+const COMMENT_ALL = /<!--\s*NEXT:\s*([\s\S]*?)-->/gi
+const FENCE_ALL = /```suggest[ \t]*\r?\n([\s\S]*?)```/gi
 const MAX_CHIPS = 3
 const MAX_CHIP_CHARS = 160
 const WRAPPING = /^["'“”‘’「」『』《》]+|["'“”‘’「」『』《》]+$/g
@@ -81,7 +83,7 @@ function collectChips(raw) {
     if (chips.length >= MAX_CHIPS) return
     const chip = normalizeChip(value)
     if (chip === '') return
-    const key = chip.toLowerCase()
+    const key = dedupeKey(chip)
     if (seen.has(key)) return
     seen.add(key)
     chips.push(chip)
@@ -104,9 +106,21 @@ function collectChips(raw) {
   return chips
 }
 
+function dedupeKey(chip) {
+  return chip.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+}
+
+function lastMatch(re, text) {
+  re.lastIndex = 0
+  let last = null
+  for (let match = re.exec(text); match !== null; match = re.exec(text)) last = match
+  re.lastIndex = 0
+  return last
+}
+
 function parseChips(text) {
   if (typeof text !== 'string' || text === '') return []
-  const match = FENCE_MARKER.exec(text) ?? COMMENT_MARKER.exec(text)
+  const match = lastMatch(FENCE_ALL, text) ?? lastMatch(COMMENT_ALL, text)
   if (match === null) return []
   return collectChips(match[1])
 }

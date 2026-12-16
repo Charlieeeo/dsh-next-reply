@@ -14,21 +14,22 @@
  *     ignores peers once `engines.dsh` is present, so a stray peer range would
  *     be dead weight that still scares readers off).
  *
- *  2. The real gate — runs only when this machine has a DSH installation to
- *     borrow `evaluatePluginCompatibility` from. It is DSH's own function, fed
- *     our real manifest and a list of historical runtime versions, so the test
- *     cannot drift from what the installer actually does. When no installation
- *     is found the layer prints SKIP with the reason; it never reports a pass it
- *     did not earn. Re-implementing semver here instead would be that fake pass.
+ *  2. The real gate — runs when a DSH installation can be resolved. It is DSH's
+ *     own `evaluatePluginCompatibility`, fed our real manifest and a list of
+ *     historical runtime versions, so the test cannot drift from what the
+ *     installer actually does. When no installation is found the layer prints
+ *     SKIP with the reason; it never reports a pass it did not earn.
+ *     Re-implementing semver here instead would be that fake pass.
  *
- * Why the baseline is 0.2.2-rc.2: every surface this plugin mounts exists from
- * 0.1.7-rc.2 EXCEPT `conversation.chat.markdown.fence`, the slot that hides the
- * raw ```suggest block. Published dsh-client-ui-chat packages were scanned:
- * absent through 0.2.2-rc.1, present from 0.2.2-rc.2. On an older host the rows
- * render but the raw block leaks into the transcript, so "installs" would not
- * mean "works". Hence a range that refuses those hosts by name.
+ * Why the baseline is 0.3.0-rc.2: this release is verified against the 0.3.0
+ * client and host surfaces it actually uses — the `TurnLocation` data store
+ * that carries the closing answer, the React 19 / module-metadata client
+ * baseline, and the plugin display metadata read from exported locale JSON.
+ * Earlier 0.2.x builds lack those guarantees, so the range refuses them by
+ * name rather than claiming support that was not verified.
  */
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
@@ -36,6 +37,46 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 const manifest = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8'))
+
+/**
+ * Locate a DSH installation to borrow the gate from. Checked in the order the
+ * dsh-doc reference documents: the env anchor first, then the Desktop asar.
+ * @returns the package directory of `@deepseek-ai/dsh-app-boot`, or undefined.
+ */
+function findAppBoot() {
+  const candidates = []
+  const installDir = process.env.DSH_INSTALL_DIR
+  if (typeof installDir === 'string' && installDir !== '') candidates.push(installDir)
+  candidates.push(
+    join(homedir(), 'AppData', 'Local', 'Programs', 'DeepSeek Harness', 'resources', 'app.asar', 'dsh'),
+    'D:\\deepseek_HARNESS\\resources\\app.asar\\dsh',
+  )
+  for (const root of candidates) {
+    const dir = join(root, 'node_modules', '@deepseek-ai', 'dsh-app-boot')
+    if (existsSync(join(dir, 'package.json'))) return dir
+  }
+  return undefined
+}
+
+// Plain Node cannot see inside an Electron app.asar, so the Desktop install is
+// invisible to existsSync there. When the harness leaked its own Electron
+// executable (DSH_NODE_EXECUTABLE), re-run this file under that runtime with
+// ELECTRON_RUN_AS_NODE=1 so the real gate executes instead of SKIPping.
+const appBoot = findAppBoot()
+if (
+  appBoot === undefined
+  && process.versions.electron === undefined
+  && process.env.DSH_COMPAT_ASAR !== '1'
+  && typeof process.env.DSH_NODE_EXECUTABLE === 'string'
+  && process.env.DSH_NODE_EXECUTABLE !== ''
+  && existsSync(process.env.DSH_NODE_EXECUTABLE)
+) {
+  const result = spawnSync(process.env.DSH_NODE_EXECUTABLE, [fileURLToPath(import.meta.url)], {
+    stdio: 'inherit',
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DSH_COMPAT_ASAR: '1' },
+  })
+  process.exit(result.status ?? 1)
+}
 
 let passed = 0
 let skipped = 0
@@ -45,20 +86,23 @@ function ok(label) {
 }
 
 /** Runtime versions the REAL gate is fed, with the verdict each must produce. */
-const BASELINE = '0.2.2-rc.2'
+const BASELINE = '0.3.0-rc.2'
 const MUST_REJECT = [
-  '0.1.7-rc.2', // everything but the fence slot exists
+  '0.1.7-rc.2', // every surface except the fence slot exists
   '0.2.1-rc.2', // the range dsh-next-input uses; still has no fence slot
-  '0.2.1-rc.5',
-  '0.2.2-rc.1', // the last build without the fence slot
+  '0.2.2-rc.2', // first build with the fence slot, but before the verified baseline
+  '0.2.2-rc.5', // the build 0.9.1 was last verified against
+  '0.2.3-alpha.1',
+  '0.2.3',
+  '0.3.0-rc.1', // last build before the verified 0.3.0-rc.2 baseline
 ]
 const MUST_ALLOW = [
-  BASELINE, // first build with the fence slot
-  '0.2.2-rc.5',
-  '0.2.3-alpha.1', // a later prerelease must not be locked out
-  '0.2.3-rc.1',
-  '0.2.3',
-  '0.3.0', // so must a later minor
+  BASELINE, // first build this release is verified against
+  '0.3.0-rc.3',
+  '0.3.0',
+  '0.3.1', // later patches stay installable
+  '0.3.9',
+  '0.4.0', // so do later minors
   '1.0.0',
 ]
 
@@ -89,27 +133,6 @@ ok('still zero peer and zero runtime dependencies')
 
 // --------------------------------------------------------- 2. the real gate
 
-/**
- * Locate a DSH installation to borrow the gate from. Checked in the order the
- * dsh-doc reference documents: the env anchor first, then the Desktop asar.
- * @returns the package directory of `@deepseek-ai/dsh-app-boot`, or undefined.
- */
-function findAppBoot() {
-  const candidates = []
-  const installDir = process.env.DSH_INSTALL_DIR
-  if (typeof installDir === 'string' && installDir !== '') candidates.push(installDir)
-  candidates.push(
-    join(homedir(), 'AppData', 'Local', 'Programs', 'DeepSeek Harness', 'resources', 'app.asar', 'dsh'),
-    'D:\\deepseek_HARNESS\\resources\\app.asar\\dsh',
-  )
-  for (const root of candidates) {
-    const dir = join(root, 'node_modules', '@deepseek-ai', 'dsh-app-boot')
-    if (existsSync(join(dir, 'package.json'))) return dir
-  }
-  return undefined
-}
-
-const appBoot = findAppBoot()
 if (appBoot === undefined) {
   skipped += 1
   console.log('  SKIP  the real compatibility gate: no DSH installation found on this machine.')
@@ -132,7 +155,7 @@ if (appBoot === undefined) {
 
     for (const runtime of MUST_REJECT) {
       const issue = gate(manifest, {}, runtime)
-      assert.notEqual(issue, undefined, `dsh ${runtime} must be refused: it has no fence slot`)
+      assert.notEqual(issue, undefined, `dsh ${runtime} must be refused`)
       assert.deepEqual(issue.requirements, { 'engines.dsh': range })
       assert.equal(issue.name, manifest.name)
       assert.equal(issue.runtimeVersion, runtime)

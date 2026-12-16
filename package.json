@@ -1,6 +1,6 @@
 {
   "name": "dsh-next-reply",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "在每条回答下方显示最多 3 条竖排的下一步建议：建议由主回复自身给出、不额外调用模型；点文字填入输入框，点按钮直接发送。",
   "type": "module",
   "main": "lib/index.js",
@@ -11,6 +11,7 @@
     "./client": {
       "default": "./lib/client.js"
     },
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
@@ -24,6 +25,7 @@
     "README.en.md",
     "LICENSE",
     "CHANGELOG.md",
+    "locale/*.json",
     "screenshots.json",
     "scripts/verify-prompt.mjs"
   ],
@@ -40,7 +42,7 @@
   ],
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.2-rc.2"
+    "dsh": ">=0.3.0-rc.2"
   },
   "author": "Charlieeeo",
   "repository": {
